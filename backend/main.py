@@ -4,9 +4,8 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Dict, Optional
 
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -53,12 +52,12 @@ ADSB_FI_URL = os.getenv("ADSB_FI_URL", "https://opendata.adsb.fi/api/v2/lat/0/lo
 AIRPLANES_LIVE_URL = os.getenv("AIRPLANES_LIVE_URL", "").strip()
 
 # OAuth2 access token cache (Bearer token expires after 30 minutes)
-_token: Optional[str] = None
+_token: str | None = None
 _token_expires_at: float = 0.0
 _TOKEN_LIFETIME_SEC = 1800.0
 
 
-async def get_access_token(client: httpx.AsyncClient) -> Optional[str]:
+async def get_access_token(client: httpx.AsyncClient) -> str | None:
     """Fetch (and cache) an OAuth2 Bearer token from the OpenSky auth server.
 
     OpenSky's API requires an OAuth2 client-credentials token for `/api/states/all`.
@@ -136,7 +135,7 @@ AIRLINE_ROUTES = {
 }
 
 
-def enrich_routes_static(fleet: Dict[str, dict]) -> None:
+def enrich_routes_static(fleet: dict[str, dict]) -> None:
     """Populate source/destination from static airline route map based on callsign prefix.
 
     Emits IATA codes (3-letter) so the frontend's IATA-keyed AIRPORTS table can
@@ -167,10 +166,10 @@ app = FastAPI(title="Plane Tracker Live Feed")
 clients: set[WebSocket] = set()
 
 # Latest fleet snapshot keyed by icao24/flight id
-fleet: Dict[str, dict] = {}
+fleet: dict[str, dict] = {}
 
 
-def opensky_to_aircraft(state: list) -> Optional[dict]:
+def opensky_to_aircraft(state: list) -> dict | None:
     """Map an OpenSky state vector to the Aircraft-shaped dict."""
     if len(state) < 17:
         return None
@@ -201,7 +200,7 @@ def opensky_to_aircraft(state: list) -> Optional[dict]:
         "heading": heading,
         "speed": speed_kts,
         "progress": 0.0,
-        "departure": datetime.fromtimestamp(state[3], tz=timezone.utc).isoformat()
+        "departure": datetime.fromtimestamp(state[3], tz=UTC).isoformat()
         if state[3]
         else "",
         "eta": "",
@@ -218,7 +217,7 @@ def _num(value, default=0):
         return default
 
 
-def readsb_to_aircraft(ac: dict) -> Optional[dict]:
+def readsb_to_aircraft(ac: dict) -> dict | None:
     """Map a readsb-style ADS-B record (adsb.lol/adsb.fi/airplanes.live-like) to Aircraft."""
     lat = ac.get("lat")
     lon = ac.get("lon")
@@ -256,13 +255,13 @@ def readsb_to_aircraft(ac: dict) -> Optional[dict]:
     }
 
 
-async def fetch_opensky(client: httpx.AsyncClient) -> Optional[Dict[str, dict]]:
+async def fetch_opensky(client: httpx.AsyncClient) -> dict[str, dict] | None:
     token = await get_access_token(client)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     resp = await client.get(OPENSKY_URL, headers=headers)
     resp.raise_for_status()
     states = resp.json().get("states", []) or []
-    fleet_out: Dict[str, dict] = {}
+    fleet_out: dict[str, dict] = {}
     for state in states:
         ac = opensky_to_aircraft(state)
         if ac:
@@ -270,7 +269,7 @@ async def fetch_opensky(client: httpx.AsyncClient) -> Optional[Dict[str, dict]]:
     return fleet_out
 
 
-async def fetch_readsb(client: httpx.AsyncClient, url: str, label: str) -> Optional[Dict[str, dict]]:
+async def fetch_readsb(client: httpx.AsyncClient, url: str, label: str) -> dict[str, dict] | None:
     if not url:
         return None
     resp = await client.get(url)
@@ -288,7 +287,7 @@ async def fetch_readsb(client: httpx.AsyncClient, url: str, label: str) -> Optio
             if isinstance(val, list):
                 records = val
                 break
-    fleet_out: Dict[str, dict] = {}
+    fleet_out: dict[str, dict] = {}
     for rec in records:
         if isinstance(rec, dict):
             ac = readsb_to_aircraft(rec)
@@ -318,7 +317,7 @@ async def poll_flights():
     async with httpx.AsyncClient(timeout=20.0, headers={"Accept": "application/json"}) as client:
         # No initial delay — first poll immediate for fast startup
         while True:
-            new_fleet: Optional[Dict[str, dict]] = None
+            new_fleet: dict[str, dict] | None = None
             used_source = None
             errors = []
             for name, fetcher in sources:
@@ -342,7 +341,7 @@ async def poll_flights():
                 enrich_routes_static(fleet)
                 payload = {
                     "type": "fleet",
-                    "ts": datetime.now(tz=timezone.utc).isoformat(),
+                    "ts": datetime.now(tz=UTC).isoformat(),
                     "count": len(fleet),
                     "source": used_source,
                     "aircraft": list(fleet.values()),
@@ -389,7 +388,7 @@ async def flights_ws(websocket: WebSocket):
         if fleet:
             payload = {
                 "type": "fleet",
-                "ts": datetime.now(tz=timezone.utc).isoformat(),
+                "ts": datetime.now(tz=UTC).isoformat(),
                 "count": len(fleet),
                 "aircraft": list(fleet.values()),
             }
@@ -406,7 +405,7 @@ async def flights_ws(websocket: WebSocket):
 @app.get("/api/flights")
 async def flights_rest():
     return {
-        "ts": datetime.now(tz=timezone.utc).isoformat(),
+        "ts": datetime.now(tz=UTC).isoformat(),
         "count": len(fleet),
         "aircraft": list(fleet.values()),
     }
@@ -424,9 +423,10 @@ else:
         return FileResponse(PLACEHOLDER_HTML)
 
 # Middleware: on 404 for non-asset/API paths, serve index.html (SPA fallback)
-from starlette.responses import FileResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
+from starlette.responses import FileResponse
+
 
 class SPAMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
