@@ -107,7 +107,41 @@
     /* Hero */
     .hero { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: calc(var(--header-height) + var(--space-20)) 0 var(--space-20); position: relative; overflow: hidden; }
     .hero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 70%), radial-gradient(ellipse 60% 40% at 80% 100%, rgba(59, 130, 246, 0.06) 0%, transparent 60%); pointer-events: none; }
+
+    .hero-map { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0.6; z-index: 0; mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent); -webkit-mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent); }
+
+    .world-map { width: min(700px, 85vw); height: auto; overflow: visible; }
+
+    /* Graticule */
+    .map-graticule { stroke: var(--color-accent); stroke-width: 0.5; stroke-opacity: 0.1; fill: none; }
+    .globe-outline { stroke: var(--color-accent); stroke-width: 1; stroke-opacity: 0.15; fill: none; }
+
+    /* Landmass - drawn by D3 */
+    .map-land .land-path { fill: var(--color-accent); fill-opacity: 0.15; stroke: var(--color-accent); stroke-width: 0.5; stroke-opacity: 0.3; }
+
+    /* Connection routes - animated flow */
+    .map-routes path { fill: none; stroke: var(--color-accent-soft); stroke-width: 1.5; stroke-dasharray: 10 15; stroke-dashoffset: 0; opacity: 0.7; animation: route-flow 20s linear infinite; }
+    .map-routes .route-1 { animation-delay: 0s; }
+    .map-routes .route-2 { animation-delay: 5s; }
+    .map-routes .route-3 { animation-delay: 10s; }
+    .map-routes .route-4 { animation-delay: 15s; }
+
+    /* Location markers - pulse */
+    .map-markers circle { fill: var(--color-accent-soft); stroke: var(--color-accent-soft); stroke-width: 1; animation: marker-pulse 2s ease-in-out infinite; }
+    .map-markers circle:nth-child(1) { animation-delay: 0s; }
+    .map-markers circle:nth-child(2) { animation-delay: 0.4s; }
+    .map-markers circle:nth-child(3) { animation-delay: 0.8s; }
+    .map-markers circle:nth-child(4) { animation-delay: 1.2s; }
+    .map-markers circle:nth-child(5) { animation-delay: 1.6s; }
+
     .hero-content { text-align: center; max-width: 800px; position: relative; z-index: 1; width: 100%; }
+
+    @keyframes route-flow { to { stroke-dashoffset: -100; } }
+    @keyframes marker-pulse { 0%, 100% { opacity: .5; filter: drop-shadow(0 0 2px var(--color-accent-soft)); } 50% { opacity: 1; filter: drop-shadow(0 0 8px var(--color-accent-soft)); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .map-routes path, .map-markers circle { animation: none; opacity: 1; }
+    }
     .hero-badge { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-pill); font-size: 0.85rem; font-weight: 500; color: var(--color-accent); margin-bottom: var(--space-6); backdrop-filter: blur(var(--glass-blur)); }
     .hero-badge span { display: inline-block; width: 8px; height: 8px; background: var(--color-accent); border-radius: 50%; animation: pulse 2s infinite; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -116,8 +150,8 @@
     .hero-buttons { display: flex; gap: var(--space-4); justify-content: center; flex-wrap: wrap; margin-bottom: var(--space-20); }
 
     /* Screenshots */
-    .hero-screenshots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); max-width: 1000px; margin: 0 auto; }
-    .screenshot-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); transition: transform var(--transition-normal), box-shadow var(--transition-normal); }
+    .hero-screenshots { display: flex; flex-wrap: wrap; gap: var(--space-4); max-width: 1000px; margin: 0 auto; justify-content: center; }
+    .screenshot-card { flex: 1 1 280px; max-width: 480px; position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); transition: transform var(--transition-normal), box-shadow var(--transition-normal); }
     .screenshot-card:hover { transform: translateY(-4px); box-shadow: 0 25px 80px rgba(0, 0, 0, 0.4); }
     .screenshot-card img { width: 100%; height: auto; display: block; }
     .screenshot-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: var(--space-3) var(--space-4); background: linear-gradient(180deg, transparent, rgba(0,0,0,0.9)); font-size: 0.8rem; font-weight: 600; color: var(--text-primary); }
@@ -138,7 +172,7 @@
 
     /* Tech Stack */
     .tech { padding: var(--space-24) 0; background: linear-gradient(180deg, transparent, var(--surface-elevated), transparent); }
-    .tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin-top: var(--space-10); }
+    .tech-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); margin-top: var(--space-10); }
     .tech-item { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); transition: all var(--transition-fast); }
     .tech-item:hover { border-color: var(--color-accent); transform: translateX(4px); }
     .tech-logo { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: var(--surface-elevated); border-radius: var(--radius-md); font-weight: 700; font-size: 0.85rem; color: var(--color-accent); flex-shrink: 0; }
@@ -147,7 +181,7 @@
 
     /* Stats */
     .stats { padding: var(--space-20) 0; }
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-6); margin-top: var(--space-10); }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-6); margin-top: var(--space-10); }
     .stat-card { text-align: center; padding: var(--space-8); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); }
     .stat-value { font-size: clamp(2.5rem, 5vw, 3.5rem); font-weight: 800; background: linear-gradient(135deg, var(--color-primary), var(--color-accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1; margin-bottom: var(--space-2); }
     .stat-label { font-size: 0.9rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -169,9 +203,9 @@
     .footer-logo { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: 1.25rem; color: var(--text-primary); flex-shrink: 0; }
     .footer-logo svg { width: 28px; height: 28px; color: var(--color-accent); }
     .footer-brand p { color: var(--text-muted); font-size: 0.85rem; margin-top: var(--space-3); line-height: 1.6; max-width: 300px; }
-    .footer-column { min-width: 0; }
-    .footer-column h4 { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: var(--space-3); white-space: normal; }
-    .footer-column a { display: block; color: var(--text-secondary); padding: var(--space-1) 0; transition: color var(--transition-fast); font-size: 0.8rem; white-space: normal; overflow-wrap: anywhere; }
+    .footer-column { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+    .footer-column h4 { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: var(--space-3); flex-shrink: 0; }
+    .footer-column a { color: var(--text-secondary); transition: color var(--transition-fast); font-size: 0.8rem; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
     .footer-column a:hover { color: var(--color-accent); }
     .footer-bottom { display: flex; align-items: center; justify-content: space-between; padding-top: var(--space-6); border-top: 1px solid var(--divider); font-size: 0.8rem; color: var(--text-muted); flex-wrap: wrap; gap: var(--space-3); }
     .footer-links { display: flex; gap: var(--space-4); }
@@ -197,10 +231,11 @@
       .hero-screenshots { grid-template-columns: 1fr; }
       .footer-grid { grid-template-columns: 1fr; gap: var(--space-6); text-align: center; }
       .footer-brand { grid-column: auto; }
-      .footer-brand p { margin: var(--space-3) auto 0; max-width: 320px; }
+      .footer-brand p { margin: var(--space-3) auto 0; max-width: 100%; }
       .footer-logo { justify-content: center; }
-      .footer-column { text-align: center; }
+      .footer-column { align-items: center; }
       .footer-bottom { flex-direction: column; text-align: center; }
+      .footer-links { justify-content: center; }
     }
   </style>
 </head>
@@ -232,6 +267,126 @@
 
   <main id="main-content">
     <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-map">
+        <svg class="world-map" viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <clipPath id="globeClip"><circle cx="400" cy="400" r="390"/></clipPath>
+          </defs>
+          <g class="map-layers" clip-path="url(#globeClip)">
+            <!-- Graticule (lat/lon lines) - will be generated by D3 -->
+            <g class="map-graticule" fill="none" stroke="var(--color-accent)" stroke-width="0.5" stroke-opacity="0.1"></g>
+
+            <!-- Globe outline -->
+            <circle class="globe-outline" cx="400" cy="400" r="390" fill="none" stroke="var(--color-accent)" stroke-width="1" stroke-opacity="0.15"/>
+
+            <!-- Landmass - will be populated by D3 -->
+            <g class="map-land" fill="var(--color-accent)" fill-opacity="0.15" stroke="var(--color-accent)" stroke-width="0.5" stroke-opacity="0.3"></g>
+
+            <!-- Great circle routes - will be drawn by D3 -->
+            <g class="map-routes" fill="none" stroke="var(--color-accent-soft)" stroke-width="1.5" stroke-dasharray="10 15" stroke-dashoffset="0" opacity="0.7"></g>
+
+            <!-- Location markers - will be drawn by D3 -->
+            <g class="map-markers"></g>
+          </g>
+        </svg>
+
+        <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+        <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+        <script>
+          (function() {
+            const width = 800, height = 800;
+            const svg = d3.select(".world-map");
+
+            const projection = d3.geoOrthographic()
+              .scale(390)
+              .translate([width / 2, height / 2])
+              .rotate([95, -35, 0])
+              .precision(0.1);
+
+            const path = d3.geoPath().projection(projection);
+            const graticule = d3.geoGraticule10();
+
+            // Draw graticule (lat/lon lines)
+            svg.select(".map-graticule")
+              .datum(graticule)
+              .append("path")
+              .attr("d", path);
+
+            // Load world-atlas TopoJSON (110m resolution, merged land)
+            fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+              .then(r => {
+                if (!r.ok) throw new Error('Failed to load countries-110m.json');
+                return r.json();
+              })
+              .then(world => {
+                console.log('TopoJSON loaded', Object.keys(world.objects));
+                const land = topojson.feature(world, world.objects.land);
+                svg.select(".map-land")
+                  .datum(land)
+                  .append("path")
+                  .attr("class", "land-path")
+                  .attr("d", path)
+                  .attr("stroke-dasharray", function() { return this.getTotalLength(); })
+                  .attr("stroke-dashoffset", function() { return this.getTotalLength(); })
+                  .style("opacity", 0)
+                  .transition()
+                  .duration(4000)
+                  .ease(d3.easeCubic)
+                  .attr("stroke-dashoffset", 0)
+                  .style("opacity", 1);
+
+                // Real flight routes using airport coordinates
+                const routes = [
+                  [[37.6, -122.4], [51.5, -0.1]],      // SFO -> LHR
+                  [[51.5, -0.1], [3.1, -60.0]],        // LHR -> BSB (Brasilia)
+                  [[3.1, -60.0], [-33.5, -70.6]],      // BSB -> SCL (Santiago)
+                  [[-33.5, -70.6], [19.4, -99.1]]      // SCL -> MEX
+                ];
+
+                // Draw great-circle routes using geoInterpolate
+                routes.forEach(([from, to], i) => {
+                  const interpolate = d3.geoInterpolate(from, to);
+                  const coords = [];
+                  for (let t = 0; t <= 1; t += 0.01) {
+                    coords.push(interpolate(t));
+                  }
+                  const lineGeo = { type: "LineString", coordinates: coords };
+                  svg.select(".map-routes")
+                    .append("path")
+                    .datum(lineGeo)
+                    .attr("class", `route-${i + 1}`)
+                    .attr("d", path);
+                });
+
+                // Location markers at route endpoints
+                const markers = [
+                  [37.6, -122.4],   // SFO
+                  [51.5, -0.1],     // LHR
+                  [3.1, -60.0],     // BSB
+                  [-33.5, -70.6],   // SCL
+                  [19.4, -99.1]     // MEX
+                ];
+
+                markers.forEach(([lat, lon]) => {
+                  const proj = projection([lon, lat]);
+                  if (proj && proj[0] > 0 && proj[0] < 800 && proj[1] > 0 && proj[1] < 800) {
+                    svg.select(".map-markers")
+                      .append("circle")
+                      .attr("cx", proj[0])
+                      .attr("cy", proj[1])
+                      .attr("r", 4)
+                      .attr("fill", "var(--color-accent-soft)")
+                      .attr("stroke", "var(--color-accent-soft)")
+                      .attr("stroke-width", 1);
+                  }
+                });
+              })
+              .catch(err => {
+                console.error('TopoJSON load failed:', err);
+              });
+          })();
+        </script>
+      </div>
       <div class="container hero-content">
         <div class="hero-badge"><span aria-hidden="true"></span>Live Demo Available</div>
         <h1 id="hero-title">Track Every Flight in Real Time</h1>
