@@ -90,8 +90,8 @@
     .container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 var(--space-6); }
 
     /* Header */
-    header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; height: var(--header-height); background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
-    .header-inner { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: var(--space-6); flex-wrap: wrap; }
+    header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
+    .header-inner { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); gap: var(--space-6); }
     .logo { display: flex; align-items: center; gap: var(--space-3); font-weight: 700; font-size: 1.25rem; color: var(--text-primary); flex-shrink: 0; }
     .logo svg { width: 32px; height: 32px; color: var(--color-accent); flex-shrink: 0; }
     nav { display: flex; align-items: center; gap: var(--space-8); flex-shrink: 0; }
@@ -179,14 +179,15 @@
 
     /* Responsive */
     @media (max-width: 768px) {
-      .header-inner { height: 60px; }
-      nav { position: absolute; top: 60px; left: 0; right: 0; background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); flex-direction: column; padding: var(--space-4); gap: var(--space-2); display: none; width: 100%; }
+      :root { --header-height: 60px; }
+      .header-inner { height: var(--header-height); }
+      nav { position: absolute; top: var(--header-height); left: 0; right: 0; background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); flex-direction: column; padding: var(--space-4); gap: var(--space-2); display: none; width: 100%; }
       nav.open { display: flex; }
       nav a { width: 100%; text-align: center; }
       .btn { width: 100%; justify-content: center; }
       .mobile-menu-btn { display: block; }
-      .hero { padding: calc(60px + var(--space-16)) 0 var(--space-16); }
-      body { padding-top: 60px; }
+      .hero { padding: calc(var(--header-height) + var(--space-16)) 0 var(--space-16); }
+      body { padding-top: var(--header-height); }
       .hero-screenshots { grid-template-columns: 1fr; }
       .footer-grid { grid-template-columns: 1fr 1fr; gap: var(--space-8); }
       .footer-brand { grid-column: span 2; }
