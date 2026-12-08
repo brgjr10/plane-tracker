@@ -168,7 +168,8 @@ function buildOverlayCtor() {
       return this;
     }
 
-    override onRemove(map: L.Map): this {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    override onRemove(_map: L.Map): this {
       this.container?.remove();
       this.container = undefined;
       this.img = undefined;
@@ -179,7 +180,7 @@ function buildOverlayCtor() {
       return this;
     }
 
-    override getEvents(): { [key: string]: () => void } {
+    override getEvents(): Record<string, () => void> {
       return {
         moveend: this._resetPosition.bind(this),
         zoomend: this._resetPosition.bind(this),

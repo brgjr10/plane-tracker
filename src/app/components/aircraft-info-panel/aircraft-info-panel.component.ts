@@ -55,7 +55,7 @@ export class AircraftInfoPanelComponent {
   /** Actions currently active/toggled-on, highlighted in the action bar. */
   readonly activeActions = input<PanelAction[]>([]);
   /** Emitted when the user dismisses the panel. */
-  readonly close = output<void>();
+  readonly dismiss = output<void>();
   /** Emitted when the user taps one of the action-bar buttons. */
   readonly action = output<PanelAction>();
 

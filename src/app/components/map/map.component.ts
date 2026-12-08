@@ -7,7 +7,6 @@ import {
   inject,
   NgZone,
   OnDestroy,
-  OnInit,
   signal,
   viewChild,
   ElementRef,
@@ -106,7 +105,7 @@ function markerSizeForAltitude(altitudeFt: number): number {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapComponent
-  implements OnInit, OnDestroy, AfterViewInit
+  implements OnDestroy, AfterViewInit
 {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly mapTheme = inject(MapThemeService);
@@ -992,8 +991,6 @@ export class MapComponent
   dismissFeedError(): void {
     this.liveFlights.clearFeedError();
   }
-
-  ngOnInit(): void {}
 
   ngOnDestroy(): void {
     // Stop the animation loop and detach all overlays so nothing leaks if the

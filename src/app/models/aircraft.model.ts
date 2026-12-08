@@ -40,4 +40,6 @@ export interface Aircraft {
   eta: string;
   /** True when the aircraft is on the ground (not airborne). */
   onGround: boolean;
+  /** ICAO 24-bit address (hex), from live ADS-B feeds. */
+  icao24?: string;
 }

@@ -188,7 +188,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
     const id = this.flightId.trim().toUpperCase();
     return (
       fleet.find((plane) => plane.flightId.toUpperCase() === id) ??
-      fleet.find((plane) => (plane as any).icao24?.toUpperCase?.() === id) ??
+      fleet.find((plane) => plane.icao24?.toUpperCase?.() === id) ??
       null
     );
   });
@@ -495,7 +495,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
         const fleet = this.liveFlights.fleet();
         const plane =
           fleet.find((p) => p.flightId.toUpperCase() === id) ??
-          fleet.find((p) => (p as any).icao24?.toUpperCase?.() === id);
+          fleet.find((p) => p.icao24?.toUpperCase?.() === id);
         if (plane) {
           // Update the model URL when the aircraft type changes.
           const resolved = resolveModelUrl(plane.aircraft);

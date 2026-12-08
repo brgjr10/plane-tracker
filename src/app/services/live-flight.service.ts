@@ -71,7 +71,7 @@ export class LiveFlightService {
 
   private ws?: WebSocket;
   /** Track enrichment timers to clear on disconnect. */
-  private enrichTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private enrichTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Bounded reconnect policy: 3s initial backoff, doubling each attempt, capped at ~60s, give up after 7 failed attempts. */
   private readonly RECONNECT_INITIAL_MS = 3000;
@@ -160,7 +160,6 @@ export class LiveFlightService {
   private scheduleEnrichment(aircraft: Aircraft[]): void {
     let delay = 0;
     const DELAY_STEP_MS = 80; // stagger: one route appears every ~80ms
-    const now = Date.now();
 
     for (const ac of aircraft) {
       if (ac.source || ac.destination) {
@@ -171,7 +170,7 @@ export class LiveFlightService {
       if (!match || !AIRLINE_ROUTES[match[1]]) {
         continue; // not a commercial callsign we know
       }
-      const icao24 = (ac as any).icao24 || ac.flightId; // fallback key
+      const icao24 = ac.icao24 || ac.flightId;
       const timerId = setTimeout(() => {
         this.zone.run(() => {
           this.enrichSingle(icao24, match[1]);
@@ -196,7 +195,7 @@ export class LiveFlightService {
     }
     this.fleetSignal.update((fleet) =>
       fleet.map((ac) => {
-        const key = (ac as any).icao24 || ac.flightId;
+        const key = ac.icao24 || ac.flightId;
         if (key === icao24 && !ac.source && !ac.destination) {
           return { ...ac, source: originIata, destination: destIata };
         }
