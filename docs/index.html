@@ -90,8 +90,8 @@
     .container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 var(--space-6); }
 
     /* Header */
-    header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
-    .header-inner { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); gap: var(--space-6); }
+    header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; min-height: var(--header-height); background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
+    .header-inner { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); gap: var(--space-6); flex-wrap: nowrap; }
     .logo { display: flex; align-items: center; gap: var(--space-3); font-weight: 700; font-size: 1.25rem; color: var(--text-primary); flex-shrink: 0; }
     .logo svg { width: 32px; height: 32px; color: var(--color-accent); flex-shrink: 0; }
     nav { display: flex; align-items: center; gap: var(--space-8); flex-shrink: 0; }
