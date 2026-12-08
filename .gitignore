@@ -54,4 +54,5 @@ Thumbs.db
 CLAUDE.*
 .claude/*
 /docs/*
+!/docs/.nojekyll
 __pycache__/
