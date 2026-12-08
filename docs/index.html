@@ -65,13 +65,13 @@
 
     /* Header */
     header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--glass-bg); border-bottom: 1px solid var(--glass-border); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); }
-    .header-inner { display: flex; align-items: center; justify-content: space-between; height: 72px; }
-    .logo { display: flex; align-items: center; gap: var(--space-3); font-weight: 700; font-size: 1.25rem; color: var(--text-primary); }
-    .logo svg { width: 32px; height: 32px; color: var(--color-accent); }
-    nav { display: flex; align-items: center; gap: var(--space-8); }
-    nav a { font-weight: 500; font-size: 0.9rem; color: var(--text-secondary); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); transition: all var(--transition-fast); }
+    .header-inner { display: flex; align-items: center; justify-content: space-between; height: 72px; gap: var(--space-6); flex-wrap: wrap; }
+    .logo { display: flex; align-items: center; gap: var(--space-3); font-weight: 700; font-size: 1.25rem; color: var(--text-primary); flex-shrink: 0; }
+    .logo svg { width: 32px; height: 32px; color: var(--color-accent); flex-shrink: 0; }
+    nav { display: flex; align-items: center; gap: var(--space-6); flex-shrink: 0; }
+    nav a { font-weight: 500; font-size: 0.9rem; color: var(--text-secondary); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); transition: all var(--transition-fast); white-space: nowrap; }
     nav a:hover { color: var(--text-primary); background: var(--surface-elevated); }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); font-weight: 600; font-size: 0.9rem; border-radius: var(--radius-pill); border: none; cursor: pointer; transition: all var(--transition-fast); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); font-weight: 600; font-size: 0.9rem; border-radius: var(--radius-pill); border: none; cursor: pointer; transition: all var(--transition-fast); white-space: nowrap; flex-shrink: 0; }
     .btn-primary { background: var(--color-primary); color: white; }
     .btn-primary:hover { background: var(--color-primary-hover); transform: translateY(-1px); box-shadow: var(--shadow-md); }
     .btn-secondary { background: var(--surface-elevated); color: var(--text-primary); border: 1px solid var(--border); }
@@ -80,7 +80,7 @@
     /* Hero */
     .hero { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: calc(72px + var(--space-20)) 0 var(--space-20); position: relative; overflow: hidden; }
     .hero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 70%), radial-gradient(ellipse 60% 40% at 80% 100%, rgba(59, 130, 246, 0.06) 0%, transparent 60%); pointer-events: none; }
-    .hero-content { text-align: center; max-width: 800px; position: relative; z-index: 1; }
+    .hero-content { text-align: center; max-width: 800px; position: relative; z-index: 1; width: 100%; }
     .hero-badge { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-pill); font-size: 0.85rem; font-weight: 500; color: var(--color-accent); margin-bottom: var(--space-6); backdrop-filter: blur(var(--glass-blur)); }
     .hero-badge span { display: inline-block; width: 8px; height: 8px; background: var(--color-accent); border-radius: 50%; animation: pulse 2s infinite; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -90,9 +90,10 @@
 
     /* Screenshots */
     .hero-screenshots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); max-width: 1000px; margin: 0 auto; }
-    .screenshot-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); transition: transform var(--transition-normal), box-shadow var(--transition-normal); }
+    .screenshot-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-lg); transition: transform var(--transition-normal), box-shadow var(--transition-normal); min-height: 200px; }
     .screenshot-card:hover { transform: translateY(-4px); box-shadow: 0 25px 80px rgba(0, 0, 0, 0.4); }
-    .screenshot-card img { width: 100%; height: auto; display: block; }
+    .screenshot-card img { width: 100%; height: 200px; object-fit: cover; display: block; }
+    .screenshot-card .screenshot-placeholder { width: 100%; height: 200px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--surface-elevated), var(--surface)); color: var(--text-muted); font-size: 0.85rem; }
     .screenshot-label { position: absolute; bottom: 0; left: 0; right: 0; padding: var(--space-3) var(--space-4); background: linear-gradient(180deg, transparent, rgba(0,0,0,0.9)); font-size: 0.8rem; font-weight: 600; color: var(--text-primary); }
 
     /* Features */
@@ -189,15 +190,15 @@
         </div>
         <div class="hero-screenshots" role="list" aria-label="Application screenshots">
           <figure class="screenshot-card" role="listitem">
-            <img src="https://github.com/user-attachments/assets/b04b9938-d32e-439c-9cc8-e451e868a2b8" alt="2D map — day mode showing aircraft on great-circle routes" loading="lazy">
+            <div class="screenshot-placeholder" aria-hidden="true">2D Map — Day Mode</div>
             <figcaption class="screenshot-label">2D Map — Day Mode</figcaption>
           </figure>
           <figure class="screenshot-card" role="listitem">
-            <img src="https://github.com/user-attachments/assets/ba8353fc-7bfb-4057-8281-363aca574b7c" alt="3D flight view — day mode with terrain and chase camera" loading="lazy">
+            <div class="screenshot-placeholder" aria-hidden="true">3D Chase Camera</div>
             <figcaption class="screenshot-label">3D Chase Camera</figcaption>
           </figure>
           <figure class="screenshot-card" role="listitem">
-            <img src="https://github.com/user-attachments/assets/34e24c19-edb0-43be-84b4-f5a3009628d7" alt="3D cockpit view — first person perspective with instruments" loading="lazy">
+            <div class="screenshot-placeholder" aria-hidden="true">Cockpit View</div>
             <figcaption class="screenshot-label">Cockpit View</figcaption>
           </figure>
         </div>
