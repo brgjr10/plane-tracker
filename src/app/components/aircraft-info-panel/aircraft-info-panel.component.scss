@@ -24,7 +24,7 @@
 .fp__photo {
   display: block;
   width: 100%;
-  // height: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
 }
@@ -250,6 +250,11 @@
   &:focus-visible {
     outline: 2px solid var(--border-focus);
     outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   // Toggled-on state: accent colour + a tab-style top indicator bar.

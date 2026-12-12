@@ -146,6 +146,13 @@ export function photoForAircraft(aircraftType: string): string {
   return 'https://t.plnspttrs.net/48473/2005395_82153822e6_t.jpg';
 }
 
+/** Local photo for a simulated flight, else the per-type photo. */
+export function photoForFlight(flightId: string, aircraftType: string): string {
+  const seed = SEED_FLIGHTS.find((s) => s.flightId === flightId);
+  if (seed) return seed.photo;
+  return aircraftType ? photoForAircraft(aircraftType) : '';
+}
+
 export function cityForAirport(code: string): string {
   return AIRPORTS[code]?.city ?? code;
 }

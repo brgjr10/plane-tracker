@@ -41,10 +41,10 @@ import {
 
  /** Zoom level for imagery/elevation tiles (higher = sharper). */
 export const TILE_ZOOM = 15;
-/** Grid radius in tiles from the centre (16 → a 33×33 grid, ±1280 units). */
-const GRID_RADIUS = 16;
+/** Grid radius in tiles from the centre (6 → a 13×13 grid, ±520 units). */
+const GRID_RADIUS = 6;
 /** Vertex subdivision per tile edge (heightmaps are 256px; 64 balances detail/perf). */
-const TILE_SEGMENTS = 64;
+const TILE_SEGMENTS = 32;
 /** World units per tile edge. */
 const TILE_UNITS = 80;
 /** Height relief multiplier over the true horizontal scale (drama vs. realism knob). */
@@ -165,7 +165,8 @@ function patchMaterial(
       // Sample directly; texture uses ClampToEdgeWrapping so edge taps sample
       // across tile boundaries continuously, matching adjacent tiles.
       float sampleElevM(vec2 uvh) {
-        vec2 uv = uvh;
+        // Mirrored in X like the imagery: world east is -X.
+        vec2 uv = vec2(1.0 - uvh.x, uvh.y);
         vec3 e = texture2D(uHeightMap, uv).rgb * 255.0;
         return (e.r * 256.0 + e.g + e.b / 256.0) - 32768.0;
       }
@@ -503,9 +504,6 @@ export function createTileTerrain(
       tex.flipY = false; // match imagery + the canvas decode orientation
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
-      // Mirror to match the east = -X world frame (keeps elevation aligned with imagery).
-      tex.repeat.set(-1, 1);
-      tex.offset.set(1, 0);
       tex.needsUpdate = true;
       disposeTexture(tile.heightTex);
       tile.heightTex = tex;

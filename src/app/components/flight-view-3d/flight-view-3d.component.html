@@ -114,7 +114,9 @@
       <span class="v3d__code">{{ f.flightId }}</span>
       <span class="v3d__badge">{{ f.aircraft }}</span>
     </div>
-    <div class="v3d__route">{{ f.source }} → {{ f.destination }}</div>
+    <div class="v3d__route">
+      {{ f.source && f.destination ? f.source + ' → ' + f.destination : 'Route unknown' }}
+    </div>
     <dl class="v3d__stats">
       <div>
         <dt>Altitude</dt>
@@ -132,7 +134,11 @@
   </div>
 } @else {
   <div class="v3d__hud v3d__hud--missing">
-    Flight <strong>{{ flightId }}</strong> not found.
+    @if (waitingForData()) {
+      Waiting for flight data…
+    } @else {
+      Flight <strong>{{ flightId }}</strong> not found.
+    }
   </div>
 }
 
@@ -223,7 +229,7 @@
           <div class="instrument__tick" [style.transform]="'rotate(' + t.angle + 'deg) translateY(-90px)'"></div>
         }
         <div class="instrument__needle"></div>
-        <div class="instrument__label">V/S<br/><span class="instrument__value">{{ vsiValue() }}FT/MIN</span></div>
+        <div class="instrument__label">V/S FT/MIN<br/><span class="instrument__value">{{ vsiValue() | number:'1.0-0' }}</span></div>
       </div>
     </div>
 

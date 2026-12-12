@@ -27,7 +27,10 @@ OPENSKY_CLIENT_ID = os.getenv("OPENSKY_CLIENT_ID", "")
 OPENSKY_CLIENT_SECRET = os.getenv("OPENSKY_CLIENT_SECRET", "")
 
 # Built Angular frontend. A clean clone won't have this until `npm run build` runs.
-FRONTEND_DIST = Path("/app/dist/plane-tracker/browser")
+# Next to main.py in the Docker image, one level up in a source checkout.
+_HERE = Path(__file__).resolve().parent
+_DIST_CANDIDATES = [base / "dist/plane-tracker/browser" for base in (_HERE, _HERE.parent)]
+FRONTEND_DIST = next((d for d in _DIST_CANDIDATES if (d / "index.html").exists()), _DIST_CANDIDATES[-1])
 FRONTEND_INDEX = FRONTEND_DIST / "index.html"
 PLACEHOLDER_HTML = Path(__file__).resolve().parent / "static" / "frontend-not-built.html"
 FRONTEND_BUILT = FRONTEND_INDEX.exists()
@@ -47,9 +50,23 @@ if not FRONTEND_BUILT:
 # Fallback ADS-B providers (readsb-style). OpenSky is tried first; on failure/rate-limit
 # we fall back in order. airplanes.live requires explicit opt-in because its public API
 # may require coordination/credentials; set AIRPLANES_LIVE_URL to enable it.
-ADSB_LOL_URL = os.getenv("ADSB_LOL_URL", "https://api.adsb.lol/v2/lat/0/lon/0/dist/25000")
-ADSB_FI_URL = os.getenv("ADSB_FI_URL", "https://opendata.adsb.fi/api/v2/lat/0/lon/0/dist/25000")
+# The public APIs only answer for a point and a radius of up to 250 NM, so cover
+# the busiest regions with several queries (comma-separated URLs).
+_HUBS = [(51.5, -0.5), (50.0, 8.6), (40.6, -73.8), (33.9, -118.4), (25.3, 55.4),
+         (28.6, 77.1), (1.4, 104.0), (35.8, 140.3)]
+
+
+def _hub_urls(template: str) -> str:
+    return ",".join(template.format(lat=lat, lon=lon) for lat, lon in _HUBS)
+
+
+ADSB_LOL_URL = os.getenv("ADSB_LOL_URL") or _hub_urls("https://api.adsb.lol/v2/point/{lat}/{lon}/250")
+ADSB_FI_URL = os.getenv("ADSB_FI_URL") or _hub_urls("https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/250")
 AIRPLANES_LIVE_URL = os.getenv("AIRPLANES_LIVE_URL", "").strip()
+# Both providers allow about one request per second.
+ADSB_REQUEST_GAP_SEC = 1.1
+# Leave OpenSky alone for a while after it refuses us.
+OPENSKY_COOLDOWN_SEC = 600.0
 
 # OAuth2 access token cache (Bearer token expires after 30 minutes)
 _token: str | None = None
@@ -98,13 +115,13 @@ ICAO_TO_IATA = {
     "KDAL": "DAL", "KPHX": "PHX", "KJFK": "JFK", "KSEA": "SEA", "KPDX": "PDX",
     "KDEN": "DEN", "KLAS": "LAS", "KFLL": "FLL", "KLGA": "LGA", "PHNL": "HNL", "KOGG": "OGG",
     "CYYZ": "YYZ", "CYVR": "YVR", "CYYC": "YYC",
-    "EGLL": "LHR", "EHAM": "AMS", "LFPG": "CDG", "LFMN": "MRS", "EDDF": "FRA", "EDDM": "MUC",
+    "EGLL": "LHR", "EHAM": "AMS", "LFPG": "CDG", "LFMN": "NCE", "EDDF": "FRA", "EDDM": "MUC",
     "LEMD": "MAD", "EIDW": "DUB", "LIRF": "FCO", "EGKK": "LGW", "ESSA": "ARN", "EKCH": "CPH",
-    "EFHK": "HEL", "EFVA": "TMP", "LEBL": "BCN", "LEPA": "PAQ",
+    "EFHK": "HEL", "EFVA": "VAA", "LEBL": "BCN", "LEPA": "PMI",
     "OMDB": "DXB", "OTHH": "DOH", "OMAA": "MCT",
     "WSSS": "SIN", "WMKK": "KUL", "VHHH": "HKG", "ZBAA": "PEK", "RJAA": "HND", "RJBB": "KIX",
     "RJTT": "HND", "RJOO": "KIX", "RKSI": "ICN", "RKPK": "PUS", "ZGGG": "CAN", "ZSPD": "SHA",
-    "VTBD": "BKK", "VTCC": "CNX", "WIII": "CGK", "WAHH": "HLP",
+    "VTBD": "BKK", "VTCC": "CNX", "WIII": "CGK", "WAHH": "JOG",
     "YSSY": "SYD", "YMML": "MEL", "YBBN": "BNE",
     "KMEM": "MEM", "KIND": "IND", "KSDF": "SDF", "KONT": "ONT",
 }
@@ -148,7 +165,7 @@ def enrich_routes_static(fleet: dict[str, dict]) -> None:
             continue
         if ac.get("source") or ac.get("destination"):
             continue
-        match = re.match(r"^([A-Z]{2,3})\d", callsign)
+        match = re.match(r"^([A-Z]{3})\d", callsign)
         if not match:
             continue
         airline = match.group(1)
@@ -190,7 +207,8 @@ def opensky_to_aircraft(state: list) -> dict | None:
     return {
         "flightId": flight_id or icao24,
         "icao24": icao24,
-        "airline": state[2] or "",
+        "airline": "",  # state[2] is the registration country, not the airline
+        "callsign": callsign,
         "aircraft": "",
         "source": "",
         "destination": "",
@@ -200,9 +218,7 @@ def opensky_to_aircraft(state: list) -> dict | None:
         "heading": heading,
         "speed": speed_kts,
         "progress": 0.0,
-        "departure": datetime.fromtimestamp(state[3], tz=UTC).isoformat()
-        if state[3]
-        else "",
+        "departure": "",
         "eta": "",
         "onGround": bool(on_ground),
     }
@@ -256,7 +272,10 @@ def readsb_to_aircraft(ac: dict) -> dict | None:
 
 
 async def fetch_opensky(client: httpx.AsyncClient) -> dict[str, dict] | None:
-    token = await get_access_token(client)
+    # Without credentials, query anonymously rather than failing on the token call.
+    token = None
+    if OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET:
+        token = await get_access_token(client)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     resp = await client.get(OPENSKY_URL, headers=headers)
     resp.raise_for_status()
@@ -272,29 +291,34 @@ async def fetch_opensky(client: httpx.AsyncClient) -> dict[str, dict] | None:
 async def fetch_readsb(client: httpx.AsyncClient, url: str, label: str) -> dict[str, dict] | None:
     if not url:
         return None
-    resp = await client.get(url)
-    resp.raise_for_status()
-    data = resp.json()
-    if isinstance(data, dict) and data.get("error"):
-        log.warning("%s returned error: %s", label, data.get("error"))
-        return None
-    records = []
-    if isinstance(data, list):
-        records = data
-    elif isinstance(data, dict):
-        for key in ("ac", "aircraft", "states"):
-            val = data.get(key)
-            if isinstance(val, list):
-                records = val
-                break
     fleet_out: dict[str, dict] = {}
-    for rec in records:
-        if isinstance(rec, dict):
-            ac = readsb_to_aircraft(rec)
-            if ac:
-                fleet_out[ac["icao24"]] = ac
+    errors = []
+    for index, one_url in enumerate(u.strip() for u in url.split(",") if u.strip()):
+        if index:
+            await asyncio.sleep(ADSB_REQUEST_GAP_SEC)
+        try:
+            resp = await client.get(one_url)
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as exc:  # one bad region shouldn't drop the rest
+            errors.append(str(exc))
+            continue
+        records = []
+        if isinstance(data, list):
+            records = data
+        elif isinstance(data, dict):
+            for key in ("ac", "aircraft", "states"):
+                val = data.get(key)
+                if isinstance(val, list):
+                    records = val
+                    break
+        for rec in records:
+            if isinstance(rec, dict):
+                ac = readsb_to_aircraft(rec)
+                if ac:
+                    fleet_out[ac["icao24"]] = ac
     if not fleet_out:
-        log.warning("%s returned no usable aircraft", label)
+        log.warning("%s returned no usable aircraft %s", label, errors[:1])
         return None
     return fleet_out
 
@@ -306,6 +330,7 @@ async def poll_flights():
         ",airplanes.live(opt-in)" if AIRPLANES_LIVE_URL else "",
     )
     backoff = BASE_POLL_INTERVAL_SEC
+    opensky_retry_at = 0.0
     sources = [
         ("OpenSky", lambda c: fetch_opensky(c)),
         ("adsb.lol", lambda c: fetch_readsb(c, ADSB_LOL_URL, "adsb.lol")),
@@ -321,6 +346,8 @@ async def poll_flights():
             used_source = None
             errors = []
             for name, fetcher in sources:
+                if name == "OpenSky" and time.monotonic() < opensky_retry_at:
+                    continue
                 try:
                     result = await fetcher(client)
                     if result:
@@ -331,6 +358,7 @@ async def poll_flights():
                 except Exception as exc:
                     errors.append(f"{name}: {exc}")
                     if name == "OpenSky":
+                        opensky_retry_at = time.monotonic() + OPENSKY_COOLDOWN_SEC
                         log.warning("OpenSky fetch failed, trying fallbacks: %s", exc)
                     else:
                         log.warning("%s fetch failed: %s", name, exc)
@@ -375,7 +403,8 @@ async def startup():
             "OPENSKY_CLIENT_ID or OPENSKY_CLIENT_SECRET is not set — polling OpenSky unauthenticated "
             "(rate-limited). Set both env vars for authenticated access."
         )
-    asyncio.create_task(poll_flights())
+    # Keep a reference so the task can't be garbage-collected mid-run.
+    app.state.poller = asyncio.create_task(poll_flights())
 
 
 @app.websocket("/ws/flights")
@@ -434,7 +463,7 @@ class SPAMiddleware(BaseHTTPMiddleware):
         if response.status_code == 404:
             path = request.url.path.lstrip("/")
             # Skip API, WS, and asset paths — let them 404
-            if path.startswith(("api/", "ws/", "chunk-", "main-", "polyfills-", "styles-", "logo.", "markers/", "favicon.", "assets/")):
+            if path.startswith(("api/", "ws/", "chunk-", "main-", "polyfills-", "styles-", "logo.", "markers/", "favicon.", "assets/", "models/", "textures/", "aircraft/", "3d-models/")):
                 return response
             # Serve index.html for client-side routes
             if FRONTEND_BUILT:

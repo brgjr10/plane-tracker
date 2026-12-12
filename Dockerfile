@@ -12,6 +12,7 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/main.py .
+COPY backend/static ./static
 COPY --from=frontend /app/dist/plane-tracker/browser /app/dist/plane-tracker/browser
 ENV PORT=8080
 EXPOSE 8080

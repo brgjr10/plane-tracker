@@ -1,12 +1,14 @@
 <article class="fp">
   <!-- Banner: aircraft photo -->
   <div class="fp__banner">
-    <img
-      class="fp__photo"
-      [src]="info().photoUrl"
-      [alt]="info().aircraftType + ' aircraft'"
-      (error)="onPhotoError($event)"
-    />
+    @if (info().photoUrl) {
+      <img
+        class="fp__photo"
+        [src]="info().photoUrl"
+        [alt]="info().aircraftType + ' aircraft'"
+        (error)="onPhotoError($event)"
+      />
+    }
     <button
       type="button"
       class="fp__close"
@@ -29,8 +31,8 @@
   <!-- Route + live progress -->
   <section class="fp__route" [style.--p]="progressPct() + '%'">
     <div class="fp__codes">
-      <span class="fp__ap-code">{{ info().origin.code }}</span>
-      <span class="fp__ap-code fp__ap-code--dest">{{ info().destination.code }}</span>
+      <span class="fp__ap-code">{{ info().origin.code || '—' }}</span>
+      <span class="fp__ap-code fp__ap-code--dest">{{ info().destination.code || '—' }}</span>
     </div>
 
     <div class="fp__progress">
@@ -47,8 +49,8 @@
     </div>
 
     <div class="fp__cities">
-      <span>{{ info().origin.city }}</span>
-      <span>{{ info().destination.city }}</span>
+      <span>{{ info().origin.city || 'Unknown' }}</span>
+      <span>{{ info().destination.city || 'Unknown' }}</span>
     </div>
     <div class="fp__airports">
       <span>{{ info().origin.airport }}</span>
@@ -78,6 +80,7 @@
       type="button"
       class="fp__action"
       [class.fp__action--active]="isActive('route')"
+      [disabled]="!info().origin.code || !info().destination.code"
       [attr.aria-pressed]="isActive('route')"
       (click)="action.emit('route')"
     >

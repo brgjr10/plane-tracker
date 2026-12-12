@@ -10,6 +10,7 @@ import {
   NgZone,
   OnDestroy,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -173,6 +174,9 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
   private readonly canvasRef =
     viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 
+  /** True until the first fleet arrives. */
+  readonly waitingForData = computed(() => this.liveFlights.fleet().length === 0);
+
   /** Flight id from the route. */
   readonly flightId = this.route.snapshot.paramMap.get('flightId') ?? '';
 
@@ -216,22 +220,24 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
 
   /** Effect: re‑load the 3D model whenever the resolved URL changes. */
   private readonly modelUrlEffect = effect(() => {
-    this.loadModel();
+    // Read the signal up front so the effect tracks it even before the scene exists.
+    const name = this.modelUrl();
+    untracked(() => this.loadModel(name));
   });
 
-  // Cockpit instrument computed signals.
+  // Cockpit instrument signals.
+  /** Roll in degrees, published by the render loop. */
+  private readonly rollDeg = signal(0);
+  private lastAltitude?: { ft: number; atMs: number };
+  /** Vertical speed (ft/min) measured from the altitude changes in the feed. */
+  readonly vsiValue = signal(0);
+
   readonly aiMaskTransform = computed(() => {
-    // Simulate pitch from altitude change rate (no live pitch field).
-    const vs = this.vsiValue();
-    const pitch = Math.max(-10, Math.min(10, vs / 1000));
-    const y = Math.max(-80, Math.min(80, pitch * 1.5));
-    return `translateY(${y}px)`;
+    const pitch = Math.max(-10, Math.min(10, this.vsiValue() / 300));
+    return `rotate(${-this.rollDeg()}deg) translateY(${pitch * 3}px)`;
   });
 
-  readonly aiRollTransform = computed(() => {
-    const roll = this.bankAngle * (180 / Math.PI);
-    return `rotate(${roll}deg)`;
-  });
+  readonly aiRollTransform = computed(() => `rotate(${this.rollDeg()}deg)`);
 
   readonly altimeterNeedle = computed(() => {
     const alt = this.flight()?.altitude ?? 0;
@@ -265,18 +271,10 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
     label: i * 10,
   })));
 
-  readonly vsiValue = computed(() => {
-    // Simulate vertical speed based on heading change and speed
-    const heading = this.flight()?.heading ?? 0;
-    const spd = this.flight()?.speed ?? 0;
-    return Math.round(Math.sin(heading * Math.PI / 180) * spd * 10);
-  });
-
-  readonly vsiNeedle = computed(() => {
-    const vs = this.vsiValue();
-    // -6000 to +6000 ft/min maps to -180 to +180 deg
-    return THREE.MathUtils.clamp(vs / 6000 * 180, -180, 180) + 180;
-  });
+  readonly vsiNeedle = computed(() =>
+    // Zero points up; ±8000 ft/min sweeps ±135 deg so climb and descent never meet.
+    THREE.MathUtils.clamp((this.vsiValue() / 8000) * 135, -135, 135),
+  );
 
   readonly vsiTicks = computed(() => Array.from({ length: 13 }, (_, i) => ({
     angle: i * 30 - 180,
@@ -323,6 +321,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
   private hemi?: THREE.HemisphereLight;
   private sun?: THREE.DirectionalLight;
   private frameId?: number;
+  private loadToken = 0;
   private resizeObserver?: ResizeObserver;
   private readonly threeClock = new THREE.Clock();
   /** Chase follows the plane until the user first orbits, then hands over. */
@@ -390,6 +389,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.loadToken++; // discard any model still loading
     if (this.frameId !== undefined) {
       cancelAnimationFrame(this.frameId);
     }
@@ -481,7 +481,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
     this.applyTheme(this.mapTheme.theme());
     // Load the model now that the scene exists (the modelUrlEffect may have
     // fired before ngAfterViewInit and bailed out due to no scene yet).
-    this.loadModel();
+    this.loadModel(this.modelUrl());
 
     this.resizeObserver = new ResizeObserver(() => this.onResize());
     this.resizeObserver.observe(this.host);
@@ -509,6 +509,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
             );
           }
           speedKts = plane.speed;
+          this.updateVerticalSpeed(plane.altitude);
           // Anchor the real-world terrain to the aircraft's live position.
           // Run even if the model hasn't loaded so tiles/ground anchor as soon
           // as live data is available (avoids a flat placeholder scene).
@@ -533,7 +534,7 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Load the OBJ (with its MTL if available), then centre + scale it. */
-  private loadModel(): void {
+  private loadModel(name: string): void {
     // Guard: the modelUrlEffect can fire before ngAfterViewInit sets up the
     // scene; nothing to attach to yet, so bail out and let initScene handle it.
     if (!this.scene) {
@@ -561,12 +562,18 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
     this.wingTrails?.dispose();
     this.wingTrails = undefined;
 
+    // Only the newest request may attach a model (loads finish in any order).
+    const token = ++this.loadToken;
+    this.modelState.set('loading');
     const objLoader = new OBJLoader();
-    const url = `models/${this.modelUrl()}`;
+    const url = `models/${name}`;
     const mtlUrl = `${url}.mtl`;
     const objUrl = `${url}.obj`;
 
     const place = (obj: THREE.Group): void => {
+      if (token !== this.loadToken) {
+        return;
+      }
       // Correct the up-axis first so the bounding box below measures the model
       // in its final orientation.
       obj.rotation.x = THREE.MathUtils.degToRad(MODEL_PITCH_OFFSET_DEG);
@@ -753,6 +760,27 @@ export class FlightView3dComponent implements AfterViewInit, OnDestroy {
     const k = 1 - Math.exp(-BANK_EASE * dt);
     this.bankAngle += (this.bankTarget - this.bankAngle) * k;
     this.bankGroup.rotation.z = this.bankAngle;
+    const deg = Math.round(THREE.MathUtils.radToDeg(this.bankAngle));
+    if (deg !== this.rollDeg()) {
+      this.rollDeg.set(deg);
+    }
+  }
+
+  /** Average the climb rate over windows of at least two seconds. */
+  private updateVerticalSpeed(altitudeFt: number): void {
+    const now = performance.now();
+    const last = this.lastAltitude;
+    if (!last) {
+      this.lastAltitude = { ft: altitudeFt, atMs: now };
+      return;
+    }
+    const elapsedMs = now - last.atMs;
+    // Live feeds update every 10s or so; wait for a change before measuring.
+    if (elapsedMs < 2000 || (altitudeFt === last.ft && elapsedMs < 15000)) {
+      return;
+    }
+    this.vsiValue.set(Math.round(((altitudeFt - last.ft) / elapsedMs) * 60_000 / 100) * 100);
+    this.lastAltitude = { ft: altitudeFt, atMs: now };
   }
 
   private onResize(): void {

@@ -132,7 +132,7 @@ function buildOverlayCtor() {
 
     override onAdd(map: L.Map): this {
       const container = document.createElement('div');
-      container.className = 'aircraft-marker';
+      container.className = 'aircraft-marker leaflet-zoom-hide';
       container.style.position = 'absolute';
       container.style.width = `${this.markerOptions.sizePx}px`;
       container.style.height = `${this.markerOptions.sizePx}px`;
@@ -209,7 +209,11 @@ function buildOverlayCtor() {
 
       const photo = document.createElement('img');
       photo.className = 'aircraft-card__photo';
-      photo.src = card.photoUrl;
+      if (card.photoUrl) {
+        photo.src = card.photoUrl;
+      } else {
+        photo.style.display = 'none';
+      }
       photo.alt = `${card.aircraftType} aircraft`;
       photo.draggable = false;
       // A missing photo file shouldn't show a broken-image icon — hide it.
@@ -234,7 +238,10 @@ function buildOverlayCtor() {
       // Route: origin → destination cities.
       const route = document.createElement('div');
       route.className = 'aircraft-card__route';
-      route.textContent = `${card.originCity} to ${card.destinationCity}`;
+      route.textContent =
+        card.originCity && card.destinationCity
+          ? `${card.originCity} to ${card.destinationCity}`
+          : 'Route unknown';
 
       // Progress bar.
       const track = document.createElement('div');

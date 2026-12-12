@@ -13,6 +13,7 @@ import {
   AfterViewInit,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { interval } from 'rxjs';
 import * as L from 'leaflet';
@@ -22,7 +23,7 @@ import {
   PanelAction,
 } from '../aircraft-info-panel/aircraft-info-panel.component';
 import { Aircraft } from '../../models/aircraft.model';
-import { AIRPORTS, cityForAirport, photoForAircraft } from '../../data/seed-data';
+import { AIRPORTS, cityForAirport, photoForFlight } from '../../data/seed-data';
 import { LiveFlightService } from '../../services/live-flight.service';
 import { MapThemeService } from '../../services/map-theme.service';
 import {
@@ -31,7 +32,8 @@ import {
   AircraftMarker,
   createAircraftMarker,
 } from './aircraft-marker.overlay';
-import { tileLayerFor, LABEL_ZOOM_THRESHOLD } from './map-styles';
+import { greatCirclePath } from '../../utils/geo';
+import { tileLayerFor } from './map-styles';
 
 /**
  * Aircraft marker diameter (px) scales with altitude — bigger when higher (a
@@ -54,12 +56,8 @@ const MARKER_ROTATION_OFFSET_DEG = 0;
  * every aircraft gets its own marker.
  */
 const CLUSTER_MAX_ZOOM = 8;
-/** Grid cell size (px) used to bucket nearby aircraft into one cluster. */
-const CLUSTER_CELL_SIZE_PX = 160;
-/** Minimum cell size in metres to keep cells from fragmenting at mid zoom. */
-const CLUSTER_MIN_CELL_METRES = 60000; // 60 km
-/** Maximum cell size in metres to prevent overly coarse clusters. */
-const CLUSTER_MAX_CELL_METRES = 250000; // 250 km
+/** Grid cell size (screen px) used to bucket nearby aircraft into one cluster. */
+const CLUSTER_CELL_SIZE_PX = 60;
 /** Cluster marker base radius (px); grows with sqrt(count). */
 const CLUSTER_MARKER_BASE_SIZE_PX = 18;
 
@@ -112,6 +110,7 @@ export class MapComponent
   private readonly liveFlights = inject(LiveFlightService);
   private readonly zone = inject(NgZone);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
 
   private readonly mapContainer =
     viewChild.required<ElementRef<HTMLElement>>('mapContainer');
@@ -138,15 +137,10 @@ export class MapComponent
   /** True when grounded aircraft are hidden from the map. */
   readonly hideGrounded = signal(false);
 
-  /** Clustering mode: below CLUSTER_MAX_ZOOM we bucket nearby aircraft into grid cells. */
-  private readonly clustering = signal(false);
-
   /** Layer group holding cluster markers (only populated while clustering). */
   private readonly clusterLayer = L.layerGroup();
   /** Cluster markers keyed by grid cell key (e.g. "12:34"). */
   private readonly clusterMarkers = new Map<string, L.Marker>();
-  /** FlightIds currently absorbed into a cluster (their individual markers are detached). */
-  private readonly clusteredFlightIds = new Set<string>();
 
   /**
    * Route overlays for the selected flight (toggled by the panel's Route
@@ -241,7 +235,7 @@ export class MapComponent
    * is kept minimal for a cleaner tracking view.
    */
   readonly mapOptions: L.MapOptions = {
-    zoomControl: true,
+    zoomControl: false,
     minZoom: 2,
     maxZoom: 18,
   };
@@ -260,17 +254,21 @@ export class MapComponent
   ngAfterViewInit(): void {
     try {
       const el = this.mapContainer().nativeElement;
+      this.tileLayer = tileLayerFor(this.mapTheme.theme());
+      this.lastStyleKey = this.mapTheme.theme();
       this.map = L.map(el, {
         ...this.mapOptions,
         center: [this.center.lat, this.center.lng],
         zoom: this.zoom,
-        layers: [tileLayerFor(this.mapTheme.theme())],
+        layers: [this.tileLayer],
         // Stop the map from dragging past the edges of the world into the grey
         // void beyond the poles. maxBounds keeps the *entire viewport* inside
         // these bounds (not just the centre), so the map always fills the view.
         maxBounds: this.worldBounds,
         maxBoundsViscosity: 1.0,
       });
+
+      L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
       // Initial view: honour a shareable /lat,lng/zoom URL if present, else fit
       // the whole world (first visit / bare `/`). fitBounds recomputes both
@@ -288,11 +286,6 @@ export class MapComponent
       this.clusterLayer.addTo(this.map);
 
       // Re-apply when zoom crosses the label threshold or the clustering boundary.
-      this.map.on('zoomend', () => {
-        this.applyMapStyle();
-        this.evaluateClustering();
-      });
-
       // Sync URL after every pan/zoom settles. `moveend` fires once when the
       // user stops, not per-frame during a drag — no extra debounce needed.
       this.map.on('moveend', () => this.zone.run(() => this.writeUrlView()));
@@ -313,14 +306,12 @@ export class MapComponent
             this.lastMarkerSyncMs = now;
           }
           // Route and follow updates are cheap (one polyline each), keep them
-          // every frame for smooth panning. Also re-evaluate clustering each
-          // frame since route/follow state can flip clustering on/off.
+          // every frame for smooth panning.
           if (this.routeActive() || this.followActive()) {
             const fleet = this.liveFleet();
             this.updateRoute(fleet);
             this.updateFollow(fleet);
           }
-          this.evaluateClustering();
           this.animationFrameId = requestAnimationFrame(animate);
         };
         this.animationFrameId = requestAnimationFrame(animate);
@@ -340,7 +331,8 @@ export class MapComponent
    * or the app is on the 3D-view route (where the URL means something else).
    */
   private parseUrlView(): { lat: number; lng: number; zoom: number } | null {
-    const url = this.router.url.split('?')[0].split('#')[0];
+    // Location, not Router: initial navigation hasn't finished at this point.
+    const url = this.location.path().split('?')[0].split('#')[0];
     if (url === '/' || url.startsWith('/3d-view')) {
       return null;
     }
@@ -406,13 +398,10 @@ export class MapComponent
       return;
     }
     const theme = this.mapTheme.theme();
-    const zoom = this.map.getZoom() ?? this.zoom;
-    const labelsVisible = zoom >= LABEL_ZOOM_THRESHOLD;
-    const key = `${theme}:${labelsVisible}`;
-    if (key === this.lastStyleKey) {
+    if (theme === this.lastStyleKey) {
       return;
     }
-    this.lastStyleKey = key;
+    this.lastStyleKey = theme;
 
     // Swap the tile layer for the current theme.
     if (this.tileLayer) {
@@ -420,25 +409,6 @@ export class MapComponent
     }
     this.tileLayer = tileLayerFor(theme);
     this.tileLayer.addTo(this.map);
-  }
-
-  /**
-   * Decide whether to cluster based on the current zoom, and re-sync markers
-   * when the clustering mode flips. Called from the animation loop's route/follow
-   * path and from the map's zoomend event so the view updates as soon as the
-   * user zooms past the clustering boundary.
-   */
-  private evaluateClustering(): void {
-    if (!this.map) {
-      return;
-    }
-    const zoom = this.map.getZoom() ?? 0;
-    const wantClustering = zoom < CLUSTER_MAX_ZOOM && !this.routeActive() && !this.followActive();
-    if (wantClustering === this.clustering()) {
-      return;
-    }
-    this.clustering.set(wantClustering);
-    // Re-sync on next animation frame so cluster markers appear/disappear.
   }
 
   /**
@@ -475,78 +445,59 @@ export class MapComponent
       return bounds.contains([plane.latitude, plane.longitude]);
     });
 
+    let individual = visible;
     if (clustering) {
-      this.syncClusters(visible, zoom);
-      // Detach every individual marker while clustered.
-      for (const marker of this.markers.values()) {
-        marker.setMap(null);
-      }
-      this.markers.clear();
-      this.clusteredFlightIds.clear();
-      for (const plane of visible) {
-        this.clusteredFlightIds.add(plane.flightId);
-      }
+      individual = this.syncClusters(visible, zoom);
     } else {
-      // Not clustering: remove all cluster markers, show individual markers.
-      for (const cm of this.clusterMarkers.values()) {
-        this.clusterLayer.removeLayer(cm);
-      }
-      this.clusterMarkers.clear();
       this.clusterLayer.clearLayers();
-      this.clusteredFlightIds.clear();
-      this.syncIndividualMarkers(visible);
+      this.clusterMarkers.clear();
     }
+    this.syncIndividualMarkers(individual);
 
-    // Drop markers for flights no longer visible (kept in the map for reuse).
-    if (!clustering) {
-      for (const [flightId, marker] of this.markers) {
-        if (!visible.some((p) => p.flightId === flightId)) {
-          marker.setMap(null);
-          this.markers.delete(flightId);
-        }
+    // Detach markers for flights that left the view or joined a cluster.
+    const keep = new Set(individual.map((p) => p.flightId));
+    for (const [flightId, marker] of this.markers) {
+      if (!keep.has(flightId)) {
+        marker.setMap(null);
+        this.markers.delete(flightId);
       }
     }
   }
 
   /**
-   * Build cluster markers from the visible fleet using a fixed grid over the
-   * current viewport. Cells with one aircraft fall through to individual
-   * markers (handled by the caller); cells with many get one cluster marker
-   * showing the count.
+   * Bucket the visible fleet into a screen-space grid. Cells with several
+   * aircraft become a cluster marker; lone aircraft (and the selected one) are
+   * returned so the caller draws them individually.
    */
-  private syncClusters(visible: Aircraft[], zoom: number): void {
-    // Cell size in map meters: scale with zoom and clamp to a sensible range.
-    const metresPerPixel = 156543 / Math.pow(2, zoom);
-    const pixelCellSize = CLUSTER_CELL_SIZE_PX * metresPerPixel;
-    const cellSizeMetres = Math.min(
-      Math.max(pixelCellSize, CLUSTER_MIN_CELL_METRES),
-      CLUSTER_MAX_CELL_METRES,
-    );
-    const cellSize = cellSizeMetres / metresPerPixel; // back to pixels for layerPoint math
-
+  private syncClusters(visible: Aircraft[], zoom: number): Aircraft[] {
+    const selectedId = this.selectedFlightId();
+    const singles: Aircraft[] = [];
     const cells = new Map<string, { planes: Aircraft[]; center: L.LatLngLiteral }>();
 
     for (const plane of visible) {
-      const point = this.map!.latLngToLayerPoint([
-        plane.latitude,
-        plane.longitude,
-      ]);
-      const gx = Math.floor(point.x / cellSize);
-      const gy = Math.floor(point.y / cellSize);
-      const key = `${gx}:${gy}`;
+      if (plane.flightId === selectedId) {
+        singles.push(plane);
+        continue;
+      }
+      const point = this.map!.project([plane.latitude, plane.longitude], zoom);
+      const key = `${Math.floor(point.x / CLUSTER_CELL_SIZE_PX)}:${Math.floor(point.y / CLUSTER_CELL_SIZE_PX)}`;
       let entry = cells.get(key);
       if (!entry) {
-        entry = { planes: [], center: { lat: plane.latitude, lng: plane.longitude } };
+        entry = { planes: [], center: { lat: 0, lng: 0 } };
         cells.set(key, entry);
       }
       entry.planes.push(plane);
       // Running average for the cluster centre.
-      entry.center.lat =
-        (entry.center.lat * (entry.planes.length - 1) + plane.latitude) /
-        entry.planes.length;
-      entry.center.lng =
-        (entry.center.lng * (entry.planes.length - 1) + plane.longitude) /
-        entry.planes.length;
+      const n = entry.planes.length;
+      entry.center.lat += (plane.latitude - entry.center.lat) / n;
+      entry.center.lng += (plane.longitude - entry.center.lng) / n;
+    }
+
+    for (const [key, entry] of cells) {
+      if (entry.planes.length === 1) {
+        singles.push(entry.planes[0]);
+        cells.delete(key);
+      }
     }
 
     const seen = new Set<string>();
@@ -570,6 +521,7 @@ export class MapComponent
         this.clusterMarkers.delete(key);
       }
     }
+    return singles;
   }
 
   /** Create a cluster marker at a given position showing the aircraft count. */
@@ -577,28 +529,29 @@ export class MapComponent
     position: L.LatLngLiteral,
     count: number,
   ): L.Marker {
+    return L.marker(position as L.LatLngExpression, {
+      icon: this.clusterIcon(count),
+      title: 'Zoom in to see these aircraft',
+      zIndexOffset: 1000,
+    }).on('click', (e) => this.map?.setView(e.target.getLatLng(), this.map.getZoom() + 2));
+  }
+
+  private clusterIcon(count: number): L.DivIcon {
     const size = CLUSTER_MARKER_BASE_SIZE_PX + Math.sqrt(count) * 4;
-    const icon = L.divIcon({
+    return L.divIcon({
       className: 'cluster-marker',
       html: `<div class="cluster-marker__count">${count}</div>`,
       iconSize: [size, size],
       iconAnchor: [size / 2, size / 2],
-    }) as unknown as L.DivIcon;
-    return L.marker(position as L.LatLngExpression, {
-      icon,
-      interactive: false,
-      zIndexOffset: 1000,
     });
   }
 
-  /** Update an existing cluster marker's count and size. */
+  /** Update an existing cluster marker's count, only when it changed. */
   private updateClusterMarkerCount(marker: L.Marker, count: number): void {
-    const size = CLUSTER_MARKER_BASE_SIZE_PX + Math.sqrt(count) * 4;
-    const icon = marker.getIcon() as L.DivIcon;
-    icon.options.iconSize = [size, size];
-    icon.options.iconAnchor = [size / 2, size / 2];
-    icon.options.html = `<div class="cluster-marker__count">${count}</div>`;
-    marker.setIcon(icon);
+    const html = (marker.getIcon() as L.DivIcon).options.html;
+    if (html !== `<div class="cluster-marker__count">${count}</div>`) {
+      marker.setIcon(this.clusterIcon(count));
+    }
   }
 
   /**
@@ -629,20 +582,7 @@ export class MapComponent
           sizePx,
           rotationOffsetDeg: MARKER_ROTATION_OFFSET_DEG,
           card: this.cardInfoFor(plane),
-          onClick: () =>
-            this.zone.run(() => {
-              if (this.selectedFlightId() !== plane.flightId) {
-                this.resetFlightModes();
-              }
-              this.selectedFlightId.set(plane.flightId);
-              // Only activate route mode when origin/destination airports are
-              // resolvable. Live OpenSky flights carry empty source/destination
-              // codes, so the route overlay cannot draw for them.
-              if (this.hasRouteData(plane)) {
-                this.routeActive.set(true);
-                this.showRouteFor(plane, true);
-              }
-            }),
+          onClick: () => this.zone.run(() => this.selectFlight(plane.flightId)),
         });
         marker.setMap(this.map ?? null);
         this.markers.set(plane.flightId, marker);
@@ -652,13 +592,28 @@ export class MapComponent
     }
   }
 
+  /** Select a flight and, when its airports are known, frame its route. */
+  private selectFlight(flightId: string): void {
+    // Looked up fresh: the record captured when the marker was built is stale.
+    const plane = this.liveFleet().find((p) => p.flightId === flightId);
+    if (!plane) {
+      return;
+    }
+    this.resetFlightModes();
+    this.selectedFlightId.set(flightId);
+    if (this.hasRouteData(plane)) {
+      this.routeActive.set(true);
+      this.showRouteFor(plane, true);
+    }
+  }
+
   /**
    * Build the static hover-card details for a flight. The photo is identity
    * data (not on the live `Aircraft` record), so it's looked up from the seed;
    * city names are resolved from the airport codes the aircraft carries.
    */
   private cardInfoFor(plane: Aircraft): AircraftCardInfo {
-    const photoUrl = photoForAircraft(plane.aircraft);
+    const photoUrl = photoForFlight(plane.flightId, plane.aircraft);
     return {
       flightCode: plane.flightId,
       aircraftType: plane.aircraft,
@@ -679,7 +634,7 @@ export class MapComponent
       flightCode: plane.flightId,
       airline: plane.airline,
       aircraftType: plane.aircraft,
-      photoUrl: photoForAircraft(plane.aircraft),
+      photoUrl: photoForFlight(plane.flightId, plane.aircraft),
       origin: {
         code: plane.source,
         city: cityForAirport(plane.source),
@@ -857,12 +812,13 @@ export class MapComponent
     this.updateRoute([plane]); // draw the initial split immediately
 
     if (fit) {
-      // Fit origin + plane + destination into view; extra left padding keeps the
-      // route clear of the details panel on the left edge.
-      const bounds = L.latLngBounds([originPos, destPos]);
+      // Frame the whole great-circle arc, keeping it clear of the details panel.
+      const bounds = L.latLngBounds(greatCirclePath(origin, destination).flat());
       bounds.extend([plane.latitude, plane.longitude]);
+      const wide = this.map.getSize().x > 800;
       this.map.fitBounds(bounds, {
-        padding: [380, 60], // [left/right, top/bottom] — leaflet padding is [topBottom, leftRight]
+        paddingTopLeft: wide ? [370, 80] : [20, 80],
+        paddingBottomRight: wide ? [60, 60] : [20, 20],
       });
     }
   }
@@ -892,15 +848,8 @@ export class MapComponent
     if (!origin || !destination) {
       return;
     }
-    const planePos: L.LatLngExpression = [plane.latitude, plane.longitude];
-    this.solidLine.setLatLngs([
-      [origin.latitude, origin.longitude],
-      planePos,
-    ]);
-    this.dashedLine.setLatLngs([
-      planePos,
-      [destination.latitude, destination.longitude],
-    ]);
+    this.solidLine.setLatLngs(greatCirclePath(origin, plane));
+    this.dashedLine.setLatLngs(greatCirclePath(plane, destination));
   }
 
   /**
@@ -921,14 +870,6 @@ export class MapComponent
     this.followActive.set(false);
   }
 
-  /**
-   * IATA-code label shown above an airport pin. Leaflet uses tooltips instead
-   * of MarkerLabel; the text is set via bindTooltip.
-   */
-  private airportLabel(code: string): string {
-    return code;
-  }
-
   /** Lazily create the route polylines + airport markers (needs Leaflet). */
   private ensureRouteObjects(): void {
     if (this.solidLine) {
@@ -942,8 +883,6 @@ export class MapComponent
       color: ACCENT,
       weight: 3,
       opacity: 1,
-      // Leaflet polylines are straight lines on the screen; Leaflet does not
-      // support geodesic (great-circle) lines natively like Google Maps.
     });
 
     // Dashed line: use dashArray for the dashed pattern.
@@ -958,14 +897,13 @@ export class MapComponent
     // the tip at the bottom centre, so anchor there — the tip sits on the airport.
     const pinHeight = 30;
     const pinWidth = Math.round((pinHeight * 1070) / 1200);
-    const pinIcon = (url: string): L.Icon => ({
-      ...L.icon({
+    const pinIcon = (url: string): L.Icon =>
+      L.icon({
         iconUrl: url,
         iconSize: [pinWidth, pinHeight],
         iconAnchor: [pinWidth / 2, pinHeight],
         popupAnchor: [0, -8],
-      }),
-    } as L.Icon);
+      });
     this.originMarker = L.marker([0, 0], {
       icon: pinIcon('markers/source.png'),
       zIndexOffset: 4,

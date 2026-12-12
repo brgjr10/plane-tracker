@@ -146,3 +146,38 @@ export function haversineDistanceNm(from: LatLng, to: LatLng): number {
 
   return 2 * EARTH_RADIUS_NM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
+
+/** True if `position` is roughly on the way from `from` to `to`. */
+export function isPlausibleRoute(from: LatLng, position: LatLng, to: LatLng): boolean {
+  const direct = haversineDistanceNm(from, to);
+  const viaPlane =
+    haversineDistanceNm(from, position) + haversineDistanceNm(position, to);
+  return viaPlane <= direct * 1.15 + 100;
+}
+
+/**
+ * Great-circle path as [lat, lng] segments, ready for a Leaflet multi-polyline.
+ * A new segment starts wherever the path crosses the antimeridian, so no line
+ * is drawn back across the whole map.
+ */
+export function greatCirclePath(from: LatLng, to: LatLng): [number, number][][] {
+  const steps = Math.max(2, Math.ceil(haversineDistanceNm(from, to) / 60));
+  let previous: [number, number] = [from.latitude, from.longitude];
+  const segments: [number, number][][] = [[previous]];
+  for (let i = 1; i <= steps; i++) {
+    const p = interpolatePosition(from, to, i / steps);
+    const point: [number, number] = [p.latitude, p.longitude];
+    const delta = point[1] - previous[1];
+    if (Math.abs(delta) > 180) {
+      const edge = delta < 0 ? 180 : -180;
+      const unwrapped = point[1] + (delta < 0 ? 360 : -360);
+      const t = (edge - previous[1]) / (unwrapped - previous[1]);
+      const lat = previous[0] + (point[0] - previous[0]) * t;
+      segments[segments.length - 1].push([lat, edge]);
+      segments.push([[lat, -edge]]);
+    }
+    segments[segments.length - 1].push(point);
+    previous = point;
+  }
+  return segments;
+}

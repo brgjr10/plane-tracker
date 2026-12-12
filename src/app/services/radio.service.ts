@@ -99,6 +99,8 @@ export class RadioService implements OnDestroy {
   private timeoutId?: ReturnType<typeof setTimeout>;
   private crackleId?: ReturnType<typeof setTimeout>;
   private isEnabled = false;
+  /** Bumped on every stop so an in-flight exchange can't continue after a restart. */
+  private session = 0;
   private voices: SpeechSynthesisVoice[] = [];
   /** Which flight the chatter is about (falls back to a random fleet flight). */
   private activeFlightId: string | null = null;
@@ -125,6 +127,7 @@ export class RadioService implements OnDestroy {
   /** Stop everything (leaving the 3D view). Safe to call repeatedly. */
   disableRadio(): void {
     this.isEnabled = false;
+    this.session++;
     clearTimeout(this.timeoutId);
     clearTimeout(this.crackleId);
     window.speechSynthesis?.cancel();
@@ -163,10 +166,11 @@ export class RadioService implements OnDestroy {
       this.scheduleNextTransmission();
       return;
     }
+    const session = this.session;
     const turns = EXCHANGES[Math.floor(Math.random() * EXCHANGES.length)](context);
 
     for (const turn of turns) {
-      if (!this.isEnabled) {
+      if (session !== this.session) {
         return;
       }
       await this.playTurn(turn);
@@ -174,7 +178,9 @@ export class RadioService implements OnDestroy {
         TURN_GAP_MIN_MS + Math.random() * (TURN_GAP_MAX_MS - TURN_GAP_MIN_MS),
       );
     }
-    this.scheduleNextTransmission();
+    if (session === this.session) {
+      this.scheduleNextTransmission();
+    }
   }
 
   /** One keyed transmission: squelch → voice over open static → squelch. */
@@ -183,7 +189,11 @@ export class RadioService implements OnDestroy {
     this.setBedGain(BED_OPEN_GAIN); // open the carrier
     this.startCrackle();
 
+    const session = this.session;
     await this.speak(turn);
+    if (session !== this.session) {
+      return;
+    }
 
     this.stopCrackle();
     this.playRogerBeep(); // courtesy tone as the mic keys off
@@ -235,6 +245,10 @@ export class RadioService implements OnDestroy {
   /** Speak one line with the speaker's voice + slight per-call jitter. */
   private speak(turn: Turn): Promise<void> {
     return new Promise((resolve) => {
+      if (!window.speechSynthesis) {
+        resolve();
+        return;
+      }
       const utterance = new SpeechSynthesisUtterance(this.humanize(turn));
       const [atcVoice, pilotVoice] = this.pickVoices();
       const voice = turn.speaker === 'atc' ? atcVoice : pilotVoice;
@@ -264,7 +278,8 @@ export class RadioService implements OnDestroy {
 
     // "6E-201" → flight number digits; callsign = airline + digits.
     const flightNumber = plane.flightId.split('-').pop() ?? plane.flightId;
-    const callsign = `${plane.airline} ${spokenDigits(flightNumber)}`;
+    const operator = plane.airline || plane.flightId.match(/^[A-Z]+/)?.[0] || 'Aircraft';
+    const callsign = `${operator} ${spokenDigits(flightNumber)}`;
     // Altitude (ft) → flight level (hundreds of feet), 3 digits spoken.
     const fl = Math.max(1, Math.round(plane.altitude / 100));
     const flightLevel = spokenDigits(String(fl).padStart(3, '0'));
@@ -280,7 +295,7 @@ export class RadioService implements OnDestroy {
       callsign,
       flightLevel,
       heading,
-      center: cityForAirport(plane.destination),
+      center: cityForAirport(plane.destination) || 'Area',
       frequency,
     };
   }
@@ -412,6 +427,9 @@ export class RadioService implements OnDestroy {
   }
 
   private loadVoices(): void {
+    if (!window.speechSynthesis) {
+      return;
+    }
     this.voices = window.speechSynthesis.getVoices();
     if (this.voices.length === 0) {
       // Chrome loads voices asynchronously — capture them when ready.

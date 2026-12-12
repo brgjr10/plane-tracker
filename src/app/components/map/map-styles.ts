@@ -16,7 +16,6 @@ import type { MapTheme } from '../../services/map-theme.service';
  * by Leaflet when the layer is created.
  */
 
-export const LABEL_ZOOM_THRESHOLD = 7; // kept for API compatibility
 
 const TILE_SIZE = 256;
 const MAX_ZOOM = 19;

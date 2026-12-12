@@ -73,6 +73,9 @@ A few implementation details I enjoyed figuring out:
 
 ### Development (simulator only — no backend needed)
 
+`environment.useSimulator` selects the data source: `true` for development and the
+GitHub Pages build, `false` for the production build that the backend serves.
+
 ```bash
 npm install
 ng serve

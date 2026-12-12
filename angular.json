@@ -25,6 +25,7 @@
             ],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
+            "allowedCommonJsDependencies": ["leaflet"],
             "assets": [
               {
                 "glob": "**/*",
@@ -32,6 +33,7 @@
               }
             ],
             "styles": [
+              "node_modules/leaflet/dist/leaflet.css",
               "src/styles.scss"
             ],
             "scripts": []
@@ -52,7 +54,7 @@
                   },
                   {
                     "type": "anyComponentStyle",
-                    "maximumWarning": "4kB",
+                    "maximumWarning": "6kB",
                     "maximumError": "20kB"
                   }
                 ],
@@ -69,7 +71,7 @@
                 "fileReplacements": [
                   {
                     "replace": "src/environments/environment.ts",
-                    "with": "src/environments/environment.prod.ts"
+                    "with": "src/environments/environment.demo.ts"
                   }
                 ],
                 "budgets": [
@@ -80,7 +82,7 @@
                   },
                   {
                     "type": "anyComponentStyle",
-                    "maximumWarning": "4kB",
+                    "maximumWarning": "6kB",
                     "maximumError": "20kB"
                   }
                 ],
